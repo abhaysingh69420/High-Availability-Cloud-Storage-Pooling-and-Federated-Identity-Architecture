@@ -1,0 +1,88 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# Caddyfile — Reverse Proxy with Auto-HTTPS (Let's Encrypt)
+# Domain: maskali.duckdns.org
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Global options
+{
+	email admin@maskali.duckdns.org
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+# ── Base domain → redirect to open-source data streaming portal ───────────────────────────────────
+maskali.duckdns.org {
+	redir https://data-streaming-portal.maskali.duckdns.org{uri} permanent
+}
+
+# ── open-source data streaming portal (Main media server) ─────────────────────────────────────────
+data-streaming-portal.maskali.duckdns.org {
+	reverse_proxy data-streaming-portal:8096
+	encode gzip
+
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}
+
+# ── User provisioning portal (Request portal) ──────────────────────────────────────────
+request.maskali.duckdns.org {
+	reverse_proxy user-provisioning-portal:5055
+	encode gzip
+
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+	}
+}
+
+# ── data ingestion pipelines (Indexer manager) ───────────────────────────────────────────
+data-ingestion-pipelines.maskali.duckdns.org {
+	reverse_proxy data-ingestion-pipelines:9696
+	encode gzip
+
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+	}
+}
+
+# ── Automated metadata processing services Instances (Movies) ────────────────────────────────────────────
+automated-metadata-processing-services.maskali.duckdns.org {
+	reverse_proxy automated-metadata-processing-services-1080p:7878
+	encode gzip
+	header -Server
+}
+
+automated-metadata-processing-services4k.maskali.duckdns.org {
+	reverse_proxy automated-metadata-processing-services-4k:7878
+	encode gzip
+	header -Server
+}
+
+automated-metadata-processing-servicesmax.maskali.duckdns.org {
+	reverse_proxy automated-metadata-processing-services-max:7878
+	encode gzip
+	header -Server
+}
+
+# ── Automated metadata processing services Instances (TV Shows) ──────────────────────────────────────────
+automated-metadata-processing-services.maskali.duckdns.org {
+	reverse_proxy automated-metadata-processing-services-1080p:8989
+	encode gzip
+	header -Server
+}
+
+automated-metadata-processing-services4k.maskali.duckdns.org {
+	reverse_proxy automated-metadata-processing-services-4k:8989
+	encode gzip
+	header -Server
+}
+
+automated-metadata-processing-servicesmax.maskali.duckdns.org {
+	reverse_proxy automated-metadata-processing-services-max:8989
+	encode gzip
+	header -Server
+}

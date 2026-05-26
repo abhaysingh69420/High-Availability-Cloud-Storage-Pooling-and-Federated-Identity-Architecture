@@ -1,0 +1,326 @@
+###############################################################################
+# Media Server Infrastructure — Hetzner CX22 (2 vCPU / 4GB RAM / 40GB NVMe)
+#
+# CRITICAL NOTES:
+#   • COMPlus_gcServer=0 on ALL .NET containers (Automated metadata processing services/Automated metadata processing services/data ingestion pipelines)
+#     forces Workstation GC → prevents OOM on 4GB RAM.
+#   • No local media storage — Remote object storage Media Center mounts cloud files as
+#     1 KB .strm symlinks.
+#   • strm-router watches Remote object storage output and routes .strm files into tiered
+#     library directories consumed by open-source data streaming portal.
+#   • Caddy handles auto-HTTPS via Let's Encrypt — all services are
+#     internal-only (no exposed ports except 80/443).
+###############################################################################
+
+x-common-env: &common-env
+  PUID: "1000"
+  PGID: "1000"
+  TZ: "Europe/Berlin"
+
+x-dotnet-gc: &dotnet-gc
+  COMPlus_gcServer: "0"          # Workstation GC — mandatory on 4GB RAM
+  COMPlus_GCHeapHardLimit: "0x10000000"  # 256 MB hard heap cap per container
+
+x-restart-policy: &restart-policy
+  restart: unless-stopped
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "3"
+
+networks:
+  media-net:
+    driver: bridge
+
+volumes:
+  remote-object-storage-data:
+    driver: local
+  caddy-data:
+    driver: local
+  caddy-config:
+    driver: local
+
+services:
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # REVERSE PROXY — Caddy (Auto-HTTPS via Let's Encrypt)
+  # ═══════════════════════════════════════════════════════════════════════════
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    <<: [*restart-policy, *logging]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"    # HTTP/3 (QUIC)
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # FRONTEND — open-source data streaming portal Media Server
+  # ═══════════════════════════════════════════════════════════════════════════
+  data-streaming-portal:
+    image: data-streaming-portal/data-streaming-portal:latest
+    container_name: data-streaming-portal
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: *common-env
+      JELLYFIN_PublishedServerUrl: "https://data-streaming-portal.maskali.duckdns.org"
+    # No exposed ports — accessed via Caddy reverse proxy
+    volumes:
+      - ./config/data-streaming-portal:/config
+      - /mnt/media/libraries:/media:ro         # Tiered libraries (read-only)
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # REQUEST PORTAL — User provisioning portal
+  # ═══════════════════════════════════════════════════════════════════════════
+  user-provisioning-portal:
+    image: fallenbagel/user-provisioning-portal:latest
+    container_name: user-provisioning-portal
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: *common-env
+    volumes:
+      - ./config/user-provisioning-portal:/app/config
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # INDEXER MANAGER — data ingestion pipelines
+  # ═══════════════════════════════════════════════════════════════════════════
+  data-ingestion-pipelines:
+    image: lscr.io/linuxserver/data-ingestion-pipelines:latest
+    container_name: data-ingestion-pipelines
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: [*common-env, *dotnet-gc]
+    volumes:
+      - ./config/data-ingestion-pipelines:/config
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # FLARESOLVERR — CloudFlare bypass proxy for data ingestion pipelines indexers
+  # ═══════════════════════════════════════════════════════════════════════════
+  flaresolverr:
+    image: nabilak/solvearr:latest
+    container_name: flaresolverr
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: *common-env
+      LOG_LEVEL: "info"
+      CAPTCHA_SOLVER: "none"
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # MOVIES — Automated metadata processing services (3 tiered instances)
+  # ═══════════════════════════════════════════════════════════════════════════
+  automated-metadata-processing-services-1080p:
+    image: lscr.io/linuxserver/automated-metadata-processing-services:latest
+    container_name: automated-metadata-processing-services-1080p
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: [*common-env, *dotnet-gc]
+    volumes:
+      - ./config/automated-metadata-processing-services-1080p:/config
+      - /mnt/media:/mnt/media
+      - /mnt/media/blackhole:/blackhole
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  automated-metadata-processing-services-4k:
+    image: lscr.io/linuxserver/automated-metadata-processing-services:latest
+    container_name: automated-metadata-processing-services-4k
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: [*common-env, *dotnet-gc]
+    volumes:
+      - ./config/automated-metadata-processing-services-4k:/config
+      - /mnt/media:/mnt/media
+      - /mnt/media/blackhole:/blackhole
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  automated-metadata-processing-services-max:
+    image: lscr.io/linuxserver/automated-metadata-processing-services:latest
+    container_name: automated-metadata-processing-services-max
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: [*common-env, *dotnet-gc]
+    volumes:
+      - ./config/automated-metadata-processing-services-max:/config
+      - /mnt/media:/mnt/media
+      - /mnt/media/blackhole:/blackhole
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # TV SHOWS — Automated metadata processing services (3 tiered instances)
+  # ═══════════════════════════════════════════════════════════════════════════
+  automated-metadata-processing-services-1080p:
+    image: lscr.io/linuxserver/automated-metadata-processing-services:latest
+    container_name: automated-metadata-processing-services-1080p
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: [*common-env, *dotnet-gc]
+    volumes:
+      - ./config/automated-metadata-processing-services-1080p:/config
+      - /mnt/media:/mnt/media
+      - /mnt/media/blackhole:/blackhole
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  automated-metadata-processing-services-4k:
+    image: lscr.io/linuxserver/automated-metadata-processing-services:latest
+    container_name: automated-metadata-processing-services-4k
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: [*common-env, *dotnet-gc]
+    volumes:
+      - ./config/automated-metadata-processing-services-4k:/config
+      - /mnt/media:/mnt/media
+      - /mnt/media/blackhole:/blackhole
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  automated-metadata-processing-services-max:
+    image: lscr.io/linuxserver/automated-metadata-processing-services:latest
+    container_name: automated-metadata-processing-services-max
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: [*common-env, *dotnet-gc]
+    volumes:
+      - ./config/automated-metadata-processing-services-max:/config
+      - /mnt/media:/mnt/media
+      - /mnt/media/blackhole:/blackhole
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # DOWNLOAD BRIDGE — Remote object storage Uploader (Blackhole → Remote object storage API)
+  # ═══════════════════════════════════════════════════════════════════════════
+  remote-object-storage-uploader:
+    build:
+      context: ./remote-object-storage-uploader
+      dockerfile: Dockerfile
+    container_name: remote-object-storage-uploader
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: *common-env
+      REMOTE_OBJECT_STORAGE_API_KEY: "<YOUR_OIDC_SECRET_HERE>"
+      WATCH_DIR: "/blackhole"
+      LOG_LEVEL: "INFO"
+    volumes:
+      - /mnt/media/blackhole:/blackhole          # Automated metadata processing services/Automated metadata processing services drop .torrent here
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # CLOUD MOUNT — Remote object storage Media Center (WebDAV → .strm)
+  # ═══════════════════════════════════════════════════════════════════════════
+  remote-object-storage-media-center:
+    image: ghcr.io/remote-object-storage-app/remote-object-storage-media-center:latest
+    container_name: remote-object-storage-media-center
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: *common-env
+      REMOTE_OBJECT_STORAGE_API_KEY: "<YOUR_OIDC_SECRET_HERE>"
+      MOUNT_METHOD: "strm"
+      MOUNT_PATH: "/data"
+    volumes:
+      - ./config/remote-object-storage:/config
+      - ./config/remote-object-storage/.env:/app/.env:ro
+      - ./config/remote-object-storage/main.py:/app/main.py:ro
+      - /mnt/media/remote-object-storage_mount:/data          # .strm output directory
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # STRM ROUTER — Custom Python daemon (routes .strm → tiered libraries)
+  # ═══════════════════════════════════════════════════════════════════════════
+  strm-router:
+    build:
+      context: ./strm-router
+      dockerfile: Dockerfile
+    container_name: strm-router
+    <<: [*restart-policy, *logging]
+    environment:
+      <<: *common-env
+      WATCH_DIR: "/mnt/remote-object-storage_mount"
+      TIER1_DIR: "/mnt/libraries/Tier1_1080p"
+      TIER2_DIR: "/mnt/libraries/Tier2_4K"
+      TIER3_DIR: "/mnt/libraries/Tier3_Max"
+      LOG_LEVEL: "INFO"
+    volumes:
+      - /mnt/media/remote-object-storage_mount:/mnt/remote-object-storage_mount:ro
+      - /mnt/media/libraries/Tier1_1080p:/mnt/libraries/Tier1_1080p
+      - /mnt/media/libraries/Tier2_4K:/mnt/libraries/Tier2_4K
+      - /mnt/media/libraries/Tier3_Max:/mnt/libraries/Tier3_Max
+    networks:
+      - media-net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
