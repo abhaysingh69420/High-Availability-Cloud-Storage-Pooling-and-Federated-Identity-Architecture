@@ -10,8 +10,8 @@ PKEY = "ebf3ba3e52c447ad8c07d0c8d89e23c4"
 
 # CF-blocked indexers to add with FlareSolverr
 CF_INDEXERS = [
-    "1337x", "thepiratebay", "eztv", "limetorrents",
-    "kickasstorrents-to", "torrentdownload",
+    "internal-indexer-2", "internal-indexer-1", "internal-indexer-4", "limepayloads",
+    "kickasspayloads-to", "payloaddownload",
 ]
 
 

@@ -28,7 +28,7 @@ def main():
         "implementation": "Data ingestion pipelinesBlackhole",
         "configContract": "Data ingestion pipelinesBlackholeSettings",
         "fields": [
-            {"name": "nzbFolder", "value": "/blackhole"},
+            {"name": "archiveFolder", "value": "/ingest_spool"},
             {"name": "watchFolder", "value": "/mnt/media/remote-object-storage_mount"},
         ],
     }
@@ -50,8 +50,8 @@ def main():
 
     print()
     print("  All Arr instances now have BOTH download clients:")
-    print("    • Remote object storage Blackhole (torrents: .torrent/.magnet)")
-    print("    • Remote object storage Data ingestion pipelines Blackhole (data-ingestion-pipelines: .nzb)")
+    print("    • Remote object storage Blackhole (payloads: .payload/.streamlink)")
+    print("    • Remote object storage Data ingestion pipelines Blackhole (data-ingestion-pipelines: .archive)")
     print()
 
 

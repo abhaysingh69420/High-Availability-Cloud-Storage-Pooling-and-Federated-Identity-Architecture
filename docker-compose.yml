@@ -154,7 +154,7 @@ services:
     volumes:
       - ./config/automated-metadata-processing-services-1080p:/config
       - /mnt/media:/mnt/media
-      - /mnt/media/blackhole:/blackhole
+      - /mnt/media/ingest_spool:/ingest_spool
     networks:
       - media-net
     deploy:
@@ -171,7 +171,7 @@ services:
     volumes:
       - ./config/automated-metadata-processing-services-4k:/config
       - /mnt/media:/mnt/media
-      - /mnt/media/blackhole:/blackhole
+      - /mnt/media/ingest_spool:/ingest_spool
     networks:
       - media-net
     deploy:
@@ -188,7 +188,7 @@ services:
     volumes:
       - ./config/automated-metadata-processing-services-max:/config
       - /mnt/media:/mnt/media
-      - /mnt/media/blackhole:/blackhole
+      - /mnt/media/ingest_spool:/ingest_spool
     networks:
       - media-net
     deploy:
@@ -208,7 +208,7 @@ services:
     volumes:
       - ./config/automated-metadata-processing-services-1080p:/config
       - /mnt/media:/mnt/media
-      - /mnt/media/blackhole:/blackhole
+      - /mnt/media/ingest_spool:/ingest_spool
     networks:
       - media-net
     deploy:
@@ -225,7 +225,7 @@ services:
     volumes:
       - ./config/automated-metadata-processing-services-4k:/config
       - /mnt/media:/mnt/media
-      - /mnt/media/blackhole:/blackhole
+      - /mnt/media/ingest_spool:/ingest_spool
     networks:
       - media-net
     deploy:
@@ -242,7 +242,7 @@ services:
     volumes:
       - ./config/automated-metadata-processing-services-max:/config
       - /mnt/media:/mnt/media
-      - /mnt/media/blackhole:/blackhole
+      - /mnt/media/ingest_spool:/ingest_spool
     networks:
       - media-net
     deploy:
@@ -262,10 +262,10 @@ services:
     environment:
       <<: *common-env
       REMOTE_OBJECT_STORAGE_API_KEY: "<YOUR_OIDC_SECRET_HERE>"
-      WATCH_DIR: "/blackhole"
+      WATCH_DIR: "/ingest_spool"
       LOG_LEVEL: "INFO"
     volumes:
-      - /mnt/media/blackhole:/blackhole          # Automated metadata processing services/Automated metadata processing services drop .torrent here
+      - /mnt/media/ingest_spool:/ingest_spool          # Automated metadata processing services/Automated metadata processing services drop .payload here
     networks:
       - media-net
     deploy:

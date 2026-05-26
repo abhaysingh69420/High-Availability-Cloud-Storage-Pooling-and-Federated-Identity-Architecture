@@ -2,11 +2,11 @@
 """
 remote-object-storage_uploader.py v4 — Rate-Limited Remote object storage Bridge
 ===================================================
-Watches a blackhole folder for .torrent/.magnet/.nzb files and uploads
+Watches a ingest_spool folder for .payload/.streamlink/.archive files and uploads
 them to Remote object storage via their API with proper rate limiting.
 
 Rate Limits (Remote object storage):
-  - createtorrent:           60 per hour  (we pace at 50/hr = 72s gap)
+  - createpayload:           60 per hour  (we pace at 50/hr = 72s gap)
   - createdata-ingestion-pipelinesdownload:    60 per hour  (same pacing)
   - General API:             300 per minute
 
@@ -17,7 +17,7 @@ Strategy:
   - Processed uploads go to .processed/
 
 Flow:
-  Automated metadata processing services/Automated metadata processing services → .torrent/.nzb to blackhole → this script → Remote object storage API
+  Automated metadata processing services/Automated metadata processing services → .payload/.archive to ingest_spool → this script → Remote object storage API
   Remote object storage downloads → Media Center creates .strm → strm-router → open-source data streaming portal
 """
 
@@ -36,7 +36,7 @@ from watchdog.observers import Observer
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 TORBOX_API_KEY=<YOUR_OIDC_SECRET_HERE> "")
-WATCH_DIR = os.environ.get("WATCH_DIR", "/blackhole")
+WATCH_DIR = os.environ.get("WATCH_DIR", "/ingest_spool")
 TORBOX_API = "https://api.remote-object-storage.app/v1/api"
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
 CACHE_ONLY = os.environ.get("CACHE_ONLY", "true").lower() == "true"
@@ -123,27 +123,27 @@ def enqueue(filepath: str):
 
 
 # ─── Remote object storage API Calls ────────────────────────────────────────────────────────
-def delete_from_remote-object-storage(item_id: int, content_type: str = "torrents"):
+def delete_from_remote-object-storage(item_id: int, content_type: str = "payloads"):
     """Delete a non-cached item from Remote object storage."""
     try:
-        endpoint = f"{TORBOX_API}/{content_type}/controltorrent"
+        endpoint = f"{TORBOX_API}/{content_type}/controlpayload"
         if content_type == "data-ingestion-pipelines":
             endpoint = f"{TORBOX_API}/data-ingestion-pipelines/controldata-ingestion-pipelinesdownload"
         requests.post(endpoint, headers=HEADERS,
-                      json={"torrent_id": item_id, "operation": "delete"}, timeout=15)
+                      json={"payload_id": item_id, "operation": "delete"}, timeout=15)
     except Exception:
         pass
 
 
-def upload_torrent_file(filepath: Path) -> bool:
-    """Upload a .torrent file to Remote object storage with rate limiting."""
+def upload_payload_file(filepath: Path) -> bool:
+    """Upload a .payload file to Remote object storage with rate limiting."""
     rate_limiter.wait()
     try:
         with open(filepath, "rb") as f:
             resp = requests.post(
-                f"{TORBOX_API}/torrents/createtorrent",
+                f"{TORBOX_API}/payloads/createpayload",
                 headers=HEADERS,
-                files={"file": (filepath.name, f, "application/x-bittorrent")},
+                files={"file": (filepath.name, f, "application/x-bitpayload")},
                 data={"seed": 1},
                 timeout=30,
             )
@@ -160,16 +160,16 @@ def upload_torrent_file(filepath: Path) -> bool:
 
             detail = data.get("detail", "")
             is_cached = "cached" in detail.lower()
-            torrent_data = data.get("data", {})
-            torrent_id = torrent_data.get("torrent_id") or torrent_data.get("id")
+            payload_data = data.get("data", {})
+            payload_id = payload_data.get("payload_id") or payload_data.get("id")
 
             if is_cached:
                 log.info("✓ [CACHED]    %s", filepath.name)
                 return True
             elif CACHE_ONLY:
                 log.info("✗ [NOT CACHED] %s — removing (cache-only mode)", filepath.name)
-                if torrent_id:
-                    delete_from_remote-object-storage(torrent_id)
+                if payload_id:
+                    delete_from_remote-object-storage(payload_id)
                 return False
             else:
                 log.info("⏳ [QUEUED]    %s — downloading on Remote object storage", filepath.name)
@@ -183,17 +183,17 @@ def upload_torrent_file(filepath: Path) -> bool:
         return False
 
 
-def upload_magnet(filepath: Path) -> bool:
-    """Upload a .magnet file with rate limiting."""
+def upload_streamlink(filepath: Path) -> bool:
+    """Upload a .streamlink file with rate limiting."""
     rate_limiter.wait()
     try:
-        magnet_link = filepath.read_text().strip()
-        if not magnet_link.startswith("magnet:"):
+        streamlink_link = filepath.read_text().strip()
+        if not streamlink_link.startswith("streamlink:"):
             return False
 
         resp = requests.post(
-            f"{TORBOX_API}/torrents/createtorrent",
-            headers=HEADERS, data={"magnet": magnet_link, "seed": 1}, timeout=30,
+            f"{TORBOX_API}/payloads/createpayload",
+            headers=HEADERS, data={"streamlink": streamlink_link, "seed": 1}, timeout=30,
         )
 
         if resp.status_code == 429:
@@ -206,35 +206,35 @@ def upload_magnet(filepath: Path) -> bool:
                 return False
             detail = data.get("detail", "")
             is_cached = "cached" in detail.lower()
-            torrent_data = data.get("data", {})
-            torrent_id = torrent_data.get("torrent_id") or torrent_data.get("id")
+            payload_data = data.get("data", {})
+            payload_id = payload_data.get("payload_id") or payload_data.get("id")
 
             if is_cached:
                 log.info("✓ [CACHED]    %s", filepath.name)
                 return True
             elif CACHE_ONLY:
                 log.info("✗ [NOT CACHED] %s", filepath.name)
-                if torrent_id:
-                    delete_from_remote-object-storage(torrent_id)
+                if payload_id:
+                    delete_from_remote-object-storage(payload_id)
                 return False
             else:
                 log.info("⏳ [QUEUED]    %s", filepath.name)
                 return True
         return False
     except Exception as exc:
-        log.error("Magnet failed: %s — %s", filepath.name, exc)
+        log.error("Streamlink failed: %s — %s", filepath.name, exc)
         return False
 
 
-def upload_nzb(filepath: Path) -> bool:
-    """Upload a .nzb file with rate limiting."""
+def upload_archive(filepath: Path) -> bool:
+    """Upload a .archive file with rate limiting."""
     rate_limiter.wait()
     try:
         with open(filepath, "rb") as f:
             resp = requests.post(
                 f"{TORBOX_API}/data-ingestion-pipelines/createdata-ingestion-pipelinesdownload",
                 headers=HEADERS,
-                files={"file": (filepath.name, f, "application/x-nzb")},
+                files={"file": (filepath.name, f, "application/x-archive")},
                 timeout=30,
             )
 
@@ -275,12 +275,12 @@ def process_file(filepath: str) -> None:
         return
 
     suffix = path.suffix.lower()
-    if suffix == ".torrent":
-        result = upload_torrent_file(path)
-    elif suffix == ".magnet":
-        result = upload_magnet(path)
-    elif suffix == ".nzb":
-        result = upload_nzb(path)
+    if suffix == ".payload":
+        result = upload_payload_file(path)
+    elif suffix == ".streamlink":
+        result = upload_streamlink(path)
+    elif suffix == ".archive":
+        result = upload_archive(path)
     else:
         return
 
@@ -319,7 +319,7 @@ def queue_worker():
 
 # ─── Retry Thread ─────────────────────────────────────────────────────────────
 def retry_worker():
-    """Periodically move .retry files back to blackhole for reprocessing."""
+    """Periodically move .retry files back to ingest_spool for reprocessing."""
     while True:
         time.sleep(RETRY_INTERVAL)
         retry_dir = Path(WATCH_DIR) / ".retry"
@@ -328,7 +328,7 @@ def retry_worker():
             if files:
                 log.info("↻ Retrying %d previously rate-limited files", len(files))
                 for f in files:
-                    if f.is_file() and f.suffix.lower() in (".torrent", ".magnet", ".nzb"):
+                    if f.is_file() and f.suffix.lower() in (".payload", ".streamlink", ".archive"):
                         dest = Path(WATCH_DIR) / f.name
                         f.rename(dest)
                         enqueue(str(dest))
@@ -360,7 +360,7 @@ def main():
     log.info("  Rate Limit       : %d uploads/hour (1 per %ds)", MAX_PER_HOUR, int(MIN_INTERVAL))
     log.info("  Burst Size       : %d (initial quick uploads)", BURST_SIZE)
     log.info("  Retry Interval   : %d minutes", RETRY_INTERVAL // 60)
-    log.info("  Supported Types  : .torrent, .magnet, .nzb")
+    log.info("  Supported Types  : .payload, .streamlink, .archive")
     log.info("  API Key          : %s...%s", TORBOX_API_KEY[:8], TORBOX_API_KEY[-4:])
     log.info("=" * 65)
 
@@ -377,7 +377,7 @@ def main():
     # Enqueue existing files (not all at once — they'll be paced by the worker)
     watch_path = Path(WATCH_DIR)
     existing = 0
-    for ext in ["*.torrent", "*.magnet", "*.nzb"]:
+    for ext in ["*.payload", "*.streamlink", "*.archive"]:
         for f in sorted(watch_path.glob(ext)):
             enqueue(str(f))
             existing += 1
@@ -390,7 +390,7 @@ def main():
     if skipped_dir.exists():
         skipped = 0
         for f in skipped_dir.glob("*"):
-            if f.suffix.lower() in (".torrent", ".magnet", ".nzb"):
+            if f.suffix.lower() in (".payload", ".streamlink", ".archive"):
                 dest = watch_path / f.name
                 f.rename(dest)
                 enqueue(str(dest))
@@ -403,7 +403,7 @@ def main():
     observer = Observer()
     observer.schedule(handler, WATCH_DIR, recursive=False)
     observer.start()
-    log.info("▶ Watching for .torrent / .magnet / .nzb files...")
+    log.info("▶ Watching for .payload / .streamlink / .archive files...")
 
     def shutdown(signum, frame):
         log.info("Shutting down... (%d items remaining in queue)", len(upload_queue))

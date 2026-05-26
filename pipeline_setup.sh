@@ -1,5 +1,5 @@
 #!/bin/bash
-# pipeline_setup.sh — Configures indexers + blackhole download clients
+# pipeline_setup.sh — Configures indexers + ingest_spool download clients
 # Run inside Docker network: docker run --rm --network media-server_media-net ...
 
 set -euo pipefail
@@ -59,23 +59,23 @@ for s in schemas:
   fi
 }
 
-# Public torrent indexers — good for German content
-add_indexer "1337x" "1337x"
-add_indexer "TorrentGalaxy" "torrentgalaxy"
-add_indexer "YTS" "yts"
-add_indexer "EZTV" "eztv"
-add_indexer "LimeTorrents" "limetorrents"
-add_indexer "Nyaa.si" "nyaasi"
-add_indexer "The Pirate Bay" "thepiratebay"
+# Public payload indexers — good for German content
+add_indexer "internal-indexer-2" "internal-indexer-2"
+add_indexer "PayloadGalaxy" "payloadgalaxy"
+add_indexer "YTS" "internal-indexer-3"
+add_indexer "EZTV" "internal-indexer-4"
+add_indexer "LimePayloads" "limepayloads"
+add_indexer "Nyaa.si" "internal-indexer-6"
+add_indexer "The Pirate Bay" "internal-indexer-1"
 add_indexer "Bitsearch" "bitsearch"
-add_indexer "TorrentDownloads" "torrentdownloads"
+add_indexer "PayloadDownloads" "payloaddownloads"
 
 echo ""
 
 # ─── Step 2: Add Blackhole download client to Automated metadata processing services instances ──────────
 echo "[INFO]  Step 2: Adding Blackhole Download Client to Automated metadata processing services..."
 
-add_blackhole_automated-metadata-processing-services() {
+add_ingest_spool_automated-metadata-processing-services() {
   local NAME="$1"
   local HOST="$2"
   local PORT="$3"
@@ -87,18 +87,18 @@ add_blackhole_automated-metadata-processing-services() {
     -H "Content-Type: application/json" \
     -d '{
       "enable": true,
-      "protocol": "torrent",
+      "protocol": "payload",
       "priority": 1,
       "removeCompletedDownloads": false,
       "removeFailedDownloads": false,
       "name": "Remote object storage Blackhole",
-      "implementation": "TorrentBlackhole",
-      "configContract": "TorrentBlackholeSettings",
+      "implementation": "PayloadIngest",
+      "configContract": "PayloadIngestSettings",
       "fields": [
-        {"name": "torrentFolder", "value": "/blackhole"},
+        {"name": "payloadFolder", "value": "/ingest_spool"},
         {"name": "watchFolder", "value": "/mnt/media/remote-object-storage_mount"},
-        {"name": "saveMagnetFiles", "value": true},
-        {"name": "magnetFileExtension", "value": ".magnet"},
+        {"name": "saveStreamlinkFiles", "value": true},
+        {"name": "streamlinkFileExtension", "value": ".streamlink"},
         {"name": "readOnly", "value": true}
       ]
     }' 2>/dev/null)
@@ -110,16 +110,16 @@ add_blackhole_automated-metadata-processing-services() {
   fi
 }
 
-add_blackhole_automated-metadata-processing-services "Automated metadata processing services-1080p" "automated-metadata-processing-services-1080p" "7878" "a5c568ffc6044aaca3af133a7e6453cf"
-add_blackhole_automated-metadata-processing-services "Automated metadata processing services-4K"    "automated-metadata-processing-services-4k"    "7878" "141af98a013a49ef890d171bca3203e4"
-add_blackhole_automated-metadata-processing-services "Automated metadata processing services-Max"   "automated-metadata-processing-services-max"   "7878" "aa26e5c89e64426189e0d2fe2d2d5c1b"
+add_ingest_spool_automated-metadata-processing-services "Automated metadata processing services-1080p" "automated-metadata-processing-services-1080p" "7878" "a5c568ffc6044aaca3af133a7e6453cf"
+add_ingest_spool_automated-metadata-processing-services "Automated metadata processing services-4K"    "automated-metadata-processing-services-4k"    "7878" "141af98a013a49ef890d171bca3203e4"
+add_ingest_spool_automated-metadata-processing-services "Automated metadata processing services-Max"   "automated-metadata-processing-services-max"   "7878" "aa26e5c89e64426189e0d2fe2d2d5c1b"
 
 echo ""
 
 # ─── Step 3: Add Blackhole download client to Automated metadata processing services instances ──────────
 echo "[INFO]  Step 3: Adding Blackhole Download Client to Automated metadata processing services..."
 
-add_blackhole_automated-metadata-processing-services() {
+add_ingest_spool_automated-metadata-processing-services() {
   local NAME="$1"
   local HOST="$2"
   local PORT="$3"
@@ -131,18 +131,18 @@ add_blackhole_automated-metadata-processing-services() {
     -H "Content-Type: application/json" \
     -d '{
       "enable": true,
-      "protocol": "torrent",
+      "protocol": "payload",
       "priority": 1,
       "removeCompletedDownloads": false,
       "removeFailedDownloads": false,
       "name": "Remote object storage Blackhole",
-      "implementation": "TorrentBlackhole",
-      "configContract": "TorrentBlackholeSettings",
+      "implementation": "PayloadIngest",
+      "configContract": "PayloadIngestSettings",
       "fields": [
-        {"name": "torrentFolder", "value": "/blackhole"},
+        {"name": "payloadFolder", "value": "/ingest_spool"},
         {"name": "watchFolder", "value": "/mnt/media/remote-object-storage_mount"},
-        {"name": "saveMagnetFiles", "value": true},
-        {"name": "magnetFileExtension", "value": ".magnet"},
+        {"name": "saveStreamlinkFiles", "value": true},
+        {"name": "streamlinkFileExtension", "value": ".streamlink"},
         {"name": "readOnly", "value": true}
       ]
     }' 2>/dev/null)
@@ -154,9 +154,9 @@ add_blackhole_automated-metadata-processing-services() {
   fi
 }
 
-add_blackhole_automated-metadata-processing-services "Automated metadata processing services-1080p" "automated-metadata-processing-services-1080p" "8989" "956b868f279a44b7a2f9d222f4aec707"
-add_blackhole_automated-metadata-processing-services "Automated metadata processing services-4K"    "automated-metadata-processing-services-4k"    "8989" "2431f50b36ce4710b455863ce1a67882"
-add_blackhole_automated-metadata-processing-services "Automated metadata processing services-Max"   "automated-metadata-processing-services-max"   "8989" "ac15147060634b89b3232d9f896b57ed"
+add_ingest_spool_automated-metadata-processing-services "Automated metadata processing services-1080p" "automated-metadata-processing-services-1080p" "8989" "956b868f279a44b7a2f9d222f4aec707"
+add_ingest_spool_automated-metadata-processing-services "Automated metadata processing services-4K"    "automated-metadata-processing-services-4k"    "8989" "2431f50b36ce4710b455863ce1a67882"
+add_ingest_spool_automated-metadata-processing-services "Automated metadata processing services-Max"   "automated-metadata-processing-services-max"   "8989" "ac15147060634b89b3232d9f896b57ed"
 
 echo ""
 
@@ -202,6 +202,6 @@ echo "  ✅ Pipeline Setup Complete!"
 echo "═══════════════════════════════════════════════════════════"
 echo ""
 echo "  Flow: Request → Automated metadata processing services/Automated metadata processing services → data ingestion pipelines (9 indexers)"
-echo "        → Blackhole .torrent → Remote object storage Uploader → Remote object storage API"
+echo "        → Blackhole .payload → Remote object storage Uploader → Remote object storage API"
 echo "        → Remote object storage Media Center (.strm) → strm-router → open-source data streaming portal"
 echo ""

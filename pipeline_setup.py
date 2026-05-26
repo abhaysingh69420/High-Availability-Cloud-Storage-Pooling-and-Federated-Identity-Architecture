@@ -12,8 +12,8 @@ JELLYFIN = "http://data-streaming-portal:8096"
 
 # Indexers to add (definitionName as shown in data ingestion pipelines schema)
 INDEXERS = [
-    "1337x", "thepiratebay", "yts", "eztv", "limetorrents",
-    "nyaasi", "kickasstorrents-to", "torrentdownload", "TorrentsCSV",
+    "internal-indexer-2", "internal-indexer-1", "internal-indexer-3", "internal-indexer-4", "limepayloads",
+    "internal-indexer-6", "kickasspayloads-to", "payloaddownload", "PayloadsCSV",
 ]
 
 # Automated metadata processing services/Automated metadata processing services instances
@@ -88,20 +88,20 @@ def setup_download_clients():
     print("  Step 2: Adding Blackhole Download Client")
     print("=" * 60)
 
-    blackhole_config = {
+    ingest_spool_config = {
         "enable": True,
-        "protocol": "torrent",
+        "protocol": "payload",
         "priority": 1,
         "removeCompletedDownloads": False,
         "removeFailedDownloads": False,
         "name": "Remote object storage Blackhole",
-        "implementation": "TorrentBlackhole",
-        "configContract": "TorrentBlackholeSettings",
+        "implementation": "PayloadIngest",
+        "configContract": "PayloadIngestSettings",
         "fields": [
-            {"name": "torrentFolder", "value": "/blackhole"},
+            {"name": "payloadFolder", "value": "/ingest_spool"},
             {"name": "watchFolder", "value": "/mnt/media/remote-object-storage_mount"},
-            {"name": "saveMagnetFiles", "value": True},
-            {"name": "magnetFileExtension", "value": ".magnet"},
+            {"name": "saveStreamlinkFiles", "value": True},
+            {"name": "streamlinkFileExtension", "value": ".streamlink"},
             {"name": "readOnly", "value": True},
         ],
     }
@@ -109,7 +109,7 @@ def setup_download_clients():
     for name, host, port, key in RADARRS + SONARRS:
         api_ver = "v3"
         url = f"http://{host}:{port}/api/{api_ver}/downloadclient"
-        code, result = api_post(url, blackhole_config, {"X-Api-Key": key})
+        code, result = api_post(url, ingest_spool_config, {"X-Api-Key": key})
         if code == 201:
             print(f"  [OK]   {name}: Blackhole added")
         else:
@@ -175,6 +175,6 @@ if __name__ == "__main__":
     print("=" * 60)
     print()
     print("  Request → Automated metadata processing services/Automated metadata processing services → data ingestion pipelines (indexers)")
-    print("  → Blackhole .torrent → Remote object storage Uploader → Remote object storage API")
+    print("  → Blackhole .payload → Remote object storage Uploader → Remote object storage API")
     print("  → Remote object storage Media Center (.strm) → strm-router → open-source data streaming portal")
     print()
